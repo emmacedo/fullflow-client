@@ -1,5 +1,22 @@
 # Changelog — kicol/fullflow-client
 
+## v0.11.0 — 2026-09-29
+
+### Verificação do WhatsApp do responsável (#1950)
+
+O FullFlow passou a verificar, por código de 6 dígitos, o WhatsApp do
+responsável pelo cliente de cada SaaS. O código nunca chega ao SaaS: o
+FullFlow envia, guarda o hash e confere; o SaaS só mostra o campo.
+
+- `requestWhatsappVerification(['cliente_documento', 'numero', 'nome_responsavel'?])`:
+  pede o envio. Devolve `{id, numero, expira_em, reenvio_apos}`.
+- `confirmWhatsappVerification($id, $codigo)`: confere o código. No acerto
+  o FullFlow grava o número como verificado no cliente.
+- Exceção nova: `WhatsappVerificationException` (com `$codigo`,
+  `$tentativasRestantes` e `$reenvioApos`, mais `podeTentarDeNovo()` e
+  `precisaDeCodigoNovo()`), para todos os códigos da verificação — inclusive
+  os 404, que não viram `SubscriptionNotFoundException`.
+
 ## v0.10.1 — 2026-09-23
 
 - `purchaseAddon(...)` ganha `$urlRetorno` (`url_retorno`): a sessão de cartão

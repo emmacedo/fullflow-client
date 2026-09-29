@@ -14,6 +14,7 @@ use Kicol\FullFlow\Exceptions\InvalidTransitionException;
 use Kicol\FullFlow\Exceptions\LastCardException;
 use Kicol\FullFlow\Exceptions\SubscriptionAlreadyExistsException;
 use Kicol\FullFlow\Exceptions\SubscriptionNotFoundException;
+use Kicol\FullFlow\Exceptions\WhatsappVerificationException;
 
 class FullFlowClient
 {
@@ -23,6 +24,21 @@ class FullFlowClient
         'sem_cobranca_em_aberto',
         'cobranca_nao_elegivel',
         'assinatura_sem_cliente',
+    ];
+
+    /** Códigos da verificação de WhatsApp (v0.11) que viram WhatsappVerificationException. */
+    private const WHATSAPP_VERIFICATION_CODES = [
+        'cliente_nao_encontrado',
+        'verificacao_nao_encontrada',
+        'codigo_invalido',
+        'verificacao_expirada',
+        'verificacao_esgotada',
+        'verificacao_concluida',
+        'reenvio_aguarde',
+        'limite_envios_numero',
+        'limite_diario_produto',
+        'erro_envio',
+        'canal_indisponivel',
     ];
 
     public function __construct(
@@ -437,6 +453,40 @@ class FullFlowClient
         }
     }
 
+    // ------------------------------------------------------------------
+    // Verificação do WhatsApp do responsável (v0.11)
+    // ------------------------------------------------------------------
+
+    /**
+     * Pede o envio de um código de 6 dígitos ao WhatsApp do responsável.
+     *
+     * O código NÃO volta na resposta: só o celular o recebe. O SaaS mostra um
+     * campo para digitar e chama confirmWhatsappVerification(). O cliente é
+     * localizado pelo documento e precisa ter assinatura neste produto.
+     *
+     * @param  array{cliente_documento: string, numero: string, nome_responsavel?: string}  $data
+     * @return array {id, numero, expira_em, reenvio_apos}
+     *
+     * @throws WhatsappVerificationException cliente_nao_encontrado, reenvio_aguarde, limite_*, erro_envio, canal_indisponivel
+     */
+    public function requestWhatsappVerification(array $data): array
+    {
+        return $this->call('post', '/verificacoes-whatsapp', $data);
+    }
+
+    /**
+     * Confere o código digitado. No acerto o FullFlow grava o número como
+     * WhatsApp verificado do cliente.
+     *
+     * @return array {verificado: true, numero, verificado_em}
+     *
+     * @throws WhatsappVerificationException codigo_invalido (com tentativas restantes), verificacao_expirada, verificacao_esgotada, verificacao_concluida, verificacao_nao_encontrada
+     */
+    public function confirmWhatsappVerification(string $id, string $codigo): array
+    {
+        return $this->call('post', "/verificacoes-whatsapp/{$id}/confirmar", ['codigo' => $codigo]);
+    }
+
     protected function http(): PendingRequest
     {
         return Http::withHeaders([
@@ -465,6 +515,10 @@ class FullFlowClient
 
         match (true) {
             $response->status() === 401 => throw new ApiKeyException($mensagem),
+            // Verificação de WhatsApp (v0.11): códigos próprios em 404/409/429/502/503,
+            // antes dos genéricos para 404 não virar "assinatura não encontrada".
+            in_array($codigo, self::WHATSAPP_VERIFICATION_CODES, true)
+                => throw new WhatsappVerificationException($mensagem, $codigo, $body['tentativas_restantes'] ?? null, $body['reenvio_apos'] ?? null),
             // Cartão que não pertence ao cliente é 404 com código próprio —
             // não é "assinatura não encontrada".
             $response->status() === 404 && $codigo === 'cartao_nao_encontrado'

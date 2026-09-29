@@ -150,6 +150,41 @@ O aceite é obrigatório sempre que o cartão pode ficar guardado. `ip` e
 registrar o endereço dele daria uma falsa prova). O texto do aviso é do SaaS;
 `versao` identifica qual texto foi mostrado.
 
+### Verificação do WhatsApp do responsável (v0.11)
+
+Todo cliente de SaaS da Kicol tem um responsável com WhatsApp verificado. O
+FullFlow envia o código de 6 dígitos, guarda só o hash e confere; **o código
+nunca chega ao SaaS**, que só mostra o campo e repassa o que foi digitado.
+
+```php
+use Kicol\FullFlow\Exceptions\WhatsappVerificationException;
+
+try {
+    $v = FullFlow::requestWhatsappVerification([
+        'cliente_documento' => $customer->cnpj,     // CPF/CNPJ do cliente no FullFlow
+        'numero' => $customer->phone,               // sem código de país = Brasil
+        'nome_responsavel' => $customer->name,
+    ]);
+    // guardar $v['id'] na sessão; mostrar o campo; habilitar "reenviar" após $v['reenvio_apos'] s
+} catch (WhatsappVerificationException $e) {
+    // $e->codigo: cliente_nao_encontrado | reenvio_aguarde ($e->reenvioApos) | limite_envios_numero
+    //             | limite_diario_produto | erro_envio | canal_indisponivel (oferecer "confirmar depois")
+}
+
+try {
+    FullFlow::confirmWhatsappVerification($idNaSessao, $codigoDigitado);   // ['verificado' => true, 'numero' => ...]
+} catch (WhatsappVerificationException $e) {
+    if ($e->podeTentarDeNovo()) {   // codigo_invalido: "$e->tentativasRestantes tentativa(s)"
+    } elseif ($e->precisaDeCodigoNovo()) {   // expirada / esgotada / não encontrada
+    }
+}
+```
+
+Regras do FullFlow: validade de 5 minutos, 5 tentativas por código, reenvio ao
+mesmo número após 60 s, 3 envios por número por hora e um teto diário por
+produto. Um pedido novo substitui o código anterior ao mesmo número — em
+timeout, esperar `reenvio_apos` e pedir de novo.
+
 ## Receber webhooks
 
 Em `routes/api.php` ou `routes/web.php`:
@@ -285,6 +320,7 @@ Todas estendem `Kicol\FullFlow\Exceptions\FullFlowException`:
 - `CardException` (409/404 do módulo de cartão) — possui `$codigo`
 - `LastCardException` (409 `ultimo_cartao`) — repetir `removeCard` com `confirm: true`
 - `CardUnavailableException` (503 `cartao_indisponivel`)
+- `WhatsappVerificationException` (404/409/429/502/503 da verificação de WhatsApp) — possui `$codigo`, `$tentativasRestantes`, `$reenvioApos`
 - `FullFlowException` (genérica)
 
 ## Schema local sugerido
