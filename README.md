@@ -119,14 +119,16 @@ use Kicol\FullFlow\Exceptions\RecontractException;
 try {
     $r = FullFlow::recontractSubscription($uuid, 'pro_mensal', diaVencimento: 10);
     // $r['status'] = 'trial'; $r['trial_ate'] = fim do teste grátis, ou hoje quando
-    // aguarda o primeiro pagamento — nesse caso $r['cobranca'] traz boleto/Pix.
+    // aguarda o primeiro pagamento — nesse caso $r['cobranca'] traz boleto/Pix
+    // (nula com o provedor fora: o FullFlow emite na rotina diária).
     // Fica 'ativa' no webhook assinatura.ativada. Plano sem valor já volta 'ativa'.
 } catch (InvalidTransitionException) {
     // a assinatura não está encerrada (use reactivateSubscription ou upgrade)
 } catch (RecontractException $e) {
     // $e->codigo: plano_invalido | debito_em_aberto ($e->detalhes['cobrancas_em_aberto'])
-    //             | teste_indisponivel | recontratacao_em_andamento | erro_pagamento
-    // $e->podeTentarDeNovo(): erro_pagamento e recontratacao_em_andamento
+    //             | teste_indisponivel | recontratacao_em_andamento
+    //             | cobranca_requer_ajuste ($e->detalhes['itens_ativos'])
+    // $e->podeTentarDeNovo(): recontratacao_em_andamento
 }
 ```
 
@@ -352,7 +354,7 @@ Todas estendem `Kicol\FullFlow\Exceptions\FullFlowException`:
 - `LastCardException` (409 `ultimo_cartao`) — repetir `removeCard` com `confirm: true`
 - `CardUnavailableException` (503 `cartao_indisponivel`)
 - `WhatsappVerificationException` (404/409/429/502/503 da verificação de WhatsApp) — possui `$codigo`, `$tentativasRestantes`, `$reenvioApos`
-- `RecontractException` (400/409/502 da recontratação) — possui `$codigo`, `$detalhes` e `podeTentarDeNovo()`
+- `RecontractException` (400/409 da recontratação) — possui `$codigo`, `$detalhes` e `podeTentarDeNovo()`
 - `FullFlowException` (genérica)
 
 ## Schema local sugerido

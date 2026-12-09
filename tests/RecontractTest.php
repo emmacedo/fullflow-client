@@ -93,7 +93,7 @@ class RecontractTest extends TestCase
             'débito em aberto' => [409, 'debito_em_aberto', ['cobrancas_em_aberto' => 2]],
             'teste indisponível' => [409, 'teste_indisponivel', []],
             'em andamento' => [409, 'recontratacao_em_andamento', []],
-            'provedor fora' => [502, 'erro_pagamento', []],
+            'requer ajuste' => [409, 'cobranca_requer_ajuste', ['itens_ativos' => 2]],
         ];
     }
 
@@ -110,7 +110,7 @@ class RecontractTest extends TestCase
             $this->assertSame("erro {$codigo}", $e->getMessage());
             $this->assertSame($extras, $e->detalhes);
             $this->assertInstanceOf(FullFlowException::class, $e);
-            $this->assertSame(in_array($codigo, ['erro_pagamento', 'recontratacao_em_andamento'], true), $e->podeTentarDeNovo());
+            $this->assertSame($codigo === 'recontratacao_em_andamento', $e->podeTentarDeNovo());
         }
     }
 
@@ -142,10 +142,9 @@ class RecontractTest extends TestCase
         }
     }
 
-    public function test_erro_pagamento_das_outras_chamadas_continua_como_antes(): void
+    public function test_erros_das_outras_chamadas_continuam_como_antes(): void
     {
-        // O código `erro_pagamento` também sai do cartão e do pacote adicional;
-        // a exceção nova vale só para a recontratação.
+        // A exceção nova vale só para a recontratação.
         Http::fake(['*' => Http::response(['codigo' => 'erro_pagamento', 'mensagem' => 'provedor fora'], 502)]);
 
         try {

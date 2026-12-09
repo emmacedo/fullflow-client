@@ -33,7 +33,7 @@ class FullFlowClient
         'debito_em_aberto',
         'teste_indisponivel',
         'recontratacao_em_andamento',
-        'erro_pagamento',
+        'cobranca_requer_ajuste',
     ];
 
     /** Códigos da verificação de WhatsApp (v0.11) que viram WhatsappVerificationException. */
@@ -118,6 +118,8 @@ class FullFlowClient
      * assinatura nunca usou um; sem teste, `trial_ate` é hoje e a cobrança de
      * ativação vem em `cobranca` — a assinatura passa a `ativa` quando ela é
      * paga (webhook `assinatura.ativada`). Plano sem valor já volta `ativa`.
+     * Com o provedor de pagamento fora, `cobranca` vem nula e o FullFlow a
+     * emite na rotina diária, como na criação.
      * O FullFlow avisa pelo webhook `assinatura.trial_iniciado`, com
      * `dados.previous_status = cancelada` e `dados.trial_ate`.
      *
@@ -142,8 +144,8 @@ class FullFlowClient
             'motivo' => $motivo,
         ], fn ($v) => $v !== null));
 
-        // Códigos próprios da recontratação, tratados só aqui: `erro_pagamento`
-        // também sai do cartão e do pacote adicional, que seguem como antes.
+        // Códigos próprios da recontratação, tratados só aqui, para não mudar o
+        // tratamento de erro das outras chamadas.
         $body = $response->successful() ? [] : ($response->json() ?: []);
         $codigo = $body['codigo'] ?? null;
 

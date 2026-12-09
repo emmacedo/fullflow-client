@@ -16,11 +16,12 @@ usada) e nem o suporte reativava.
   primeira_cobranca_em, cobranca}`. O ciclo novo começa em `trial` — com teste
   grátis se o plano oferece e a assinatura nunca usou um; senão com
   `trial_ate` hoje e a cobrança de ativação em `cobranca`, ficando `ativa` no
-  pagamento.
+  pagamento. Com o provedor de pagamento fora, `cobranca` vem nula e o
+  FullFlow a emite na rotina diária.
 - Exceção nova: `RecontractException` (com `$codigo`, `$detalhes` e
   `podeTentarDeNovo()`) para `plano_invalido`, `debito_em_aberto`,
-  `teste_indisponivel`, `recontratacao_em_andamento` e `erro_pagamento`, só
-  nesta chamada. Assinatura que não está encerrada continua
+  `teste_indisponivel`, `recontratacao_em_andamento` e
+  `cobranca_requer_ajuste`, só nesta chamada. Assinatura que não está encerrada continua
   `InvalidTransitionException`.
 - Webhook: a recontratação avisa com `assinatura.trial_iniciado`
   (`dados.previous_status = cancelada`, `dados.trial_ate`,
