@@ -12,6 +12,7 @@ use Kicol\FullFlow\Exceptions\FullFlowException;
 use Kicol\FullFlow\Exceptions\InvalidPayloadException;
 use Kicol\FullFlow\Exceptions\InvalidTransitionException;
 use Kicol\FullFlow\Exceptions\LastCardException;
+use Kicol\FullFlow\Exceptions\RecontractException;
 use Kicol\FullFlow\Exceptions\SubscriptionAlreadyExistsException;
 use Kicol\FullFlow\Exceptions\SubscriptionNotFoundException;
 use Kicol\FullFlow\Exceptions\WhatsappVerificationException;
@@ -24,6 +25,15 @@ class FullFlowClient
         'sem_cobranca_em_aberto',
         'cobranca_nao_elegivel',
         'assinatura_sem_cliente',
+    ];
+
+    /** Códigos da recontratação (v0.12) que viram RecontractException. */
+    private const RECONTRACT_CODES = [
+        'plano_invalido',
+        'debito_em_aberto',
+        'teste_indisponivel',
+        'recontratacao_em_andamento',
+        'erro_pagamento',
     ];
 
     /** Códigos da verificação de WhatsApp (v0.11) que viram WhatsappVerificationException. */
@@ -97,6 +107,55 @@ class FullFlowClient
         return $this->call('post', "/assinaturas/{$uuid}/reativar", array_filter([
             'motivo' => $motivo,
         ]));
+    }
+
+    /**
+     * Recontrata a assinatura ENCERRADA (status `cancelada`) na própria
+     * assinatura (v0.12, #3839): mesma referência externa e histórico de
+     * cobranças preservado, com o plano escolhido e ciclo novo a partir de hoje.
+     *
+     * O ciclo novo começa em `trial`: com teste grátis, se o plano oferece e a
+     * assinatura nunca usou um; sem teste, `trial_ate` é hoje e a cobrança de
+     * ativação vem em `cobranca` — a assinatura passa a `ativa` quando ela é
+     * paga (webhook `assinatura.ativada`). Plano sem valor já volta `ativa`.
+     * O FullFlow avisa pelo webhook `assinatura.trial_iniciado`, com
+     * `dados.previous_status = cancelada` e `dados.trial_ate`.
+     *
+     * Erros: InvalidTransitionException (assinatura não encerrada),
+     * RecontractException (ver códigos lá), InvalidPayloadException (400),
+     * SubscriptionNotFoundException (404, inclusive assinatura de outro produto).
+     *
+     * @param bool|null $comTrial false recusa o teste mesmo se disponível; null deixa o FullFlow decidir.
+     * @return array {assinatura_id, status, plan_code, valor, periodicidade, dia_vencimento, trial_ate, primeira_cobranca_em, cobranca}
+     */
+    public function recontractSubscription(
+        string $uuid,
+        string $planCode,
+        int $diaVencimento,
+        ?bool $comTrial = null,
+        ?string $motivo = null,
+    ): array {
+        $response = $this->http()->post("/assinaturas/{$uuid}/recontratar", array_filter([
+            'plan_code' => $planCode,
+            'dia_vencimento' => $diaVencimento,
+            'com_trial' => $comTrial,
+            'motivo' => $motivo,
+        ], fn ($v) => $v !== null));
+
+        // Códigos próprios da recontratação, tratados só aqui: `erro_pagamento`
+        // também sai do cartão e do pacote adicional, que seguem como antes.
+        $body = $response->successful() ? [] : ($response->json() ?: []);
+        $codigo = $body['codigo'] ?? null;
+
+        if (in_array($codigo, self::RECONTRACT_CODES, true)) {
+            throw new RecontractException(
+                (string) ($body['mensagem'] ?? $response->body()),
+                $codigo,
+                array_diff_key($body, array_flip(['codigo', 'mensagem'])),
+            );
+        }
+
+        return $this->handle($response);
     }
 
     /**

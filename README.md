@@ -100,9 +100,40 @@ Outros métodos:
 FullFlow::getSubscription($uuid);
 FullFlow::cancelSubscription($uuid, 'Cliente solicitou via chat');
 FullFlow::reactivateSubscription($uuid);
+FullFlow::recontractSubscription($uuid, 'pro_mensal', 10); // encerrada (v0.12)
 FullFlow::listClientSubscriptions('12345678000100');
 FullFlow::setPlatform($uuid, 'tray');
 ```
+
+### Recontratar assinatura encerrada (v0.12)
+
+A referência externa é única por produto: quem teve a assinatura encerrada
+(`cancelada`) não assina de novo com `createSubscription` (409
+`referencia_externa_duplicada`). Volta pela própria assinatura, com o histórico
+de cobranças preservado:
+
+```php
+use Kicol\FullFlow\Exceptions\InvalidTransitionException;
+use Kicol\FullFlow\Exceptions\RecontractException;
+
+try {
+    $r = FullFlow::recontractSubscription($uuid, 'pro_mensal', diaVencimento: 10);
+    // $r['status'] = 'trial'; $r['trial_ate'] = fim do teste grátis, ou hoje quando
+    // aguarda o primeiro pagamento — nesse caso $r['cobranca'] traz boleto/Pix.
+    // Fica 'ativa' no webhook assinatura.ativada. Plano sem valor já volta 'ativa'.
+} catch (InvalidTransitionException) {
+    // a assinatura não está encerrada (use reactivateSubscription ou upgrade)
+} catch (RecontractException $e) {
+    // $e->codigo: plano_invalido | debito_em_aberto ($e->detalhes['cobrancas_em_aberto'])
+    //             | teste_indisponivel | recontratacao_em_andamento | erro_pagamento
+    // $e->podeTentarDeNovo(): erro_pagamento e recontratacao_em_andamento
+}
+```
+
+O teste grátis vem do plano, e só para assinatura que nunca usou um;
+`comTrial: false` recusa mesmo assim. O FullFlow avisa pelo webhook
+`assinatura.trial_iniciado` (`dados.previous_status = cancelada`,
+`dados.trial_ate`), que o receptor já traduz em `SubscriptionTrialStarted`.
 
 ### Cartão de crédito (v0.10)
 
@@ -321,6 +352,7 @@ Todas estendem `Kicol\FullFlow\Exceptions\FullFlowException`:
 - `LastCardException` (409 `ultimo_cartao`) — repetir `removeCard` com `confirm: true`
 - `CardUnavailableException` (503 `cartao_indisponivel`)
 - `WhatsappVerificationException` (404/409/429/502/503 da verificação de WhatsApp) — possui `$codigo`, `$tentativasRestantes`, `$reenvioApos`
+- `RecontractException` (400/409/502 da recontratação) — possui `$codigo`, `$detalhes` e `podeTentarDeNovo()`
 - `FullFlowException` (genérica)
 
 ## Schema local sugerido
