@@ -1,5 +1,35 @@
 # Changelog — kicol/fullflow-client
 
+## v0.12.0 — não publicada
+
+### Recontratação de assinatura encerrada (#3839)
+
+O FullFlow passou a aceitar a recontratação da assinatura encerrada na própria
+assinatura: mesma referência externa, histórico de cobranças e notas
+preservado, plano escolhido e ciclo novo a partir de hoje. Antes o lojista com
+assinatura encerrada não voltava sozinho (a criação recusa referência já
+usada) e nem o suporte reativava.
+
+- `recontractSubscription($uuid, $planCode, $diaVencimento, $comTrial = null, $motivo = null)`:
+  `POST /assinaturas/{id}/recontratar`. Devolve `{assinatura_id, status,
+  plan_code, valor, periodicidade, dia_vencimento, trial_ate,
+  primeira_cobranca_em, cobranca}`. O ciclo novo começa em `trial` — com teste
+  grátis se o plano oferece e a assinatura nunca usou um; senão com
+  `trial_ate` hoje e a cobrança de ativação em `cobranca`, ficando `ativa` no
+  pagamento. Com o provedor de pagamento fora, `cobranca` vem nula e o
+  FullFlow a emite na rotina diária.
+- Exceção nova: `RecontractException` (com `$codigo`, `$detalhes` e
+  `podeTentarDeNovo()`) para `plano_invalido`, `debito_em_aberto`,
+  `teste_indisponivel`, `recontratacao_em_andamento` e
+  `cobranca_requer_ajuste`, só nesta chamada. Assinatura que não está encerrada continua
+  `InvalidTransitionException`.
+- Webhook: a recontratação avisa com `assinatura.trial_iniciado`
+  (`dados.previous_status = cancelada`, `dados.trial_ate`,
+  `dados.context.recontratacao = true`), evento que o receptor já trata.
+
+Retrocompatível e aditiva: nenhuma assinatura de método muda, nenhum evento
+novo, nenhum tratamento de erro das chamadas existentes muda.
+
 ## v0.11.0 — 2026-09-29
 
 ### Verificação do WhatsApp do responsável (#1950)
