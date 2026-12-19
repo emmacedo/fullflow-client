@@ -288,7 +288,23 @@ Eventos disponíveis (`Kicol\FullFlow\Events\*`): `SubscriptionTrialStarted`,
 `SubscriptionActivated`, `SubscriptionPastDue`, `SubscriptionSuspended`,
 `SubscriptionReactivated`, `SubscriptionCancellationScheduled`,
 `SubscriptionEnded`, `SubscriptionPaymentReceived`, `SubscriptionTrialExtended`
-(v0.10), `AddonConfirmed`, `AddonRefunded` (v0.10) e `FullFlowPlanUpdated`.
+(v0.10), `AddonConfirmed`, `AddonRefunded` (v0.10), `FullFlowPlanUpdated` e
+`WhatsappConfirmationReceived` (v0.13).
+
+### Confirmação de cadastro pelo WhatsApp (v0.13)
+
+`WhatsappConfirmationReceived` (`whatsapp.confirmacao_recebida`) chega quando o
+consumidor manda a mensagem com o código ao número da Kicol. O evento não é de
+uma assinatura (`subscriptionId()` e `externalReference()` vêm vazios) e expõe:
+
+- `codigo()`: `KC-XXXX-XXXX`, em maiúsculas;
+- `telefone()`: só dígitos, com o código do país, como a Meta informa. Celular
+  do Brasil pode vir sem o nono dígito;
+- `mensagemId()`: identificador da mensagem na Meta;
+- `recebidaEm()`: ISO 8601.
+
+O FullFlow não sabe se o código é válido: validade, uso único e loja são do
+SaaS. O payload traz dado pessoal e não deve ir ao log.
 
 ## Bloquear acesso por status
 

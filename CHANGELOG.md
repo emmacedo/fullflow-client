@@ -1,5 +1,23 @@
 # Changelog — kicol/fullflow-client
 
+## v0.13.0 — não publicada
+
+### Confirmação de cadastro pelo WhatsApp (#4080)
+
+O FullFlow passou a reconhecer a mensagem de confirmação de cadastro que o
+consumidor manda ao número da Kicol e a repassá-la ao SaaS.
+
+- Webhook novo: `whatsapp.confirmacao_recebida`, no envelope de `plan.updated`
+  (`event_type`, `event_id`, `occurred_at`, `timestamp`, `product_code` e
+  `data`), com `data.codigo`, `data.telefone`, `data.mensagem_id` e
+  `data.recebida_em`.
+- Evento novo: `WhatsappConfirmationReceived`, com `codigo()`, `telefone()`,
+  `mensagemId()` e `recebidaEm()`. Não é de uma assinatura.
+
+Retrocompatível e aditiva: nenhum evento ou método existente muda. O SaaS em
+versão anterior responde 200 e ignora o evento, que não é reenviado: atualizar
+o pacote antes de ligar o recurso no FullFlow.
+
 ## v0.12.0 — não publicada
 
 ### Recontratação de assinatura encerrada (#3839)
