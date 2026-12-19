@@ -1,6 +1,6 @@
 # Changelog — kicol/fullflow-client
 
-## v0.13.0 — não publicada
+## v0.13.0 — 2026-12-19
 
 ### Confirmação de cadastro pelo WhatsApp (#4080)
 
