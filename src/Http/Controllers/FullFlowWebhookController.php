@@ -18,6 +18,7 @@ use Kicol\FullFlow\Events\SubscriptionReactivated;
 use Kicol\FullFlow\Events\SubscriptionSuspended;
 use Kicol\FullFlow\Events\SubscriptionTrialExtended;
 use Kicol\FullFlow\Events\SubscriptionTrialStarted;
+use Kicol\FullFlow\Events\WhatsappConfirmationReceived;
 use Kicol\FullFlow\Webhook\Handlers\PlanUpdatedHandler;
 use Kicol\FullFlow\Webhook\IdempotencyChecker;
 use Kicol\FullFlow\Webhook\SignatureValidator;
@@ -52,6 +53,7 @@ class FullFlowWebhookController extends Controller
         'assinatura.trial_estendido' => SubscriptionTrialExtended::class,
         'addon.confirmado' => AddonConfirmed::class,
         'addon.estornado' => AddonRefunded::class,
+        'whatsapp.confirmacao_recebida' => WhatsappConfirmationReceived::class,
     ];
 
     public function __invoke(Request $request, IdempotencyChecker $idempotency): Response

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 use Kicol\FullFlow\Events\AddonRefunded;
 use Kicol\FullFlow\Events\SubscriptionActivated;
 use Kicol\FullFlow\Events\SubscriptionTrialExtended;
+use Kicol\FullFlow\Events\WhatsappConfirmationReceived;
 use Kicol\FullFlow\FullFlowServiceProvider;
 use Kicol\FullFlow\Http\Controllers\FullFlowWebhookController;
 use Kicol\FullFlow\Models\FullFlowPlan;
@@ -400,5 +401,40 @@ class WebhookReceiverTest extends TestCase
 
         Event::assertDispatched(SubscriptionTrialExtended::class, fn ($e) => $e->data()['dias_concedidos'] === 10);
         Event::assertDispatched(AddonRefunded::class, fn ($e) => $e->data()['credits'] === 5000);
+    }
+
+    /** Confirmação de cadastro pelo WhatsApp (#4080): envelope do FullFlow, sem assinatura. */
+    public function test_confirmacao_de_whatsapp_despacha_o_evento_com_os_quatro_campos(): void
+    {
+        Event::fake([WhatsappConfirmationReceived::class]);
+        config(['fullflow.product_code' => 'app-kicol']);
+        $payload = [
+            'event_type' => 'whatsapp.confirmacao_recebida',
+            'event_id' => '3f43cb5c-4eb3-46cb-9dc0-0b854e33ba80',
+            'occurred_at' => '2026-12-10T10:00:01-03:00',
+            'timestamp' => '2026-12-10T10:00:01-03:00',
+            'product_code' => 'app-kicol',
+            'data' => [
+                'codigo' => 'KC-7XQ4-MNP9',
+                'telefone' => '552199990001',
+                'mensagem_id' => 'wamid.TESTE',
+                'recebida_em' => '2026-12-10T10:00:00-03:00',
+            ],
+        ];
+
+        $this->signedPost($payload)->assertOk();
+        $this->signedPost($payload)->assertOk();
+
+        Event::assertDispatchedTimes(WhatsappConfirmationReceived::class, 1);
+        Event::assertDispatched(WhatsappConfirmationReceived::class, fn (WhatsappConfirmationReceived $e) => [
+            $e->codigo(), $e->telefone(), $e->mensagemId(), $e->recebidaEm(), $e->eventId(), $e->subscriptionId(),
+        ] === ['KC-7XQ4-MNP9', '552199990001', 'wamid.TESTE', '2026-12-10T10:00:00-03:00', '3f43cb5c-4eb3-46cb-9dc0-0b854e33ba80', '']);
+    }
+
+    public function test_confirmacao_de_whatsapp_sem_dados_devolve_campos_vazios(): void
+    {
+        $evento = new WhatsappConfirmationReceived(['event_type' => 'whatsapp.confirmacao_recebida']);
+
+        $this->assertSame(['', '', '', ''], [$evento->codigo(), $evento->telefone(), $evento->mensagemId(), $evento->recebidaEm()]);
     }
 }
