@@ -13,6 +13,7 @@ use Kicol\FullFlow\Exceptions\InvalidPayloadException;
 use Kicol\FullFlow\Exceptions\InvalidTransitionException;
 use Kicol\FullFlow\Exceptions\LastCardException;
 use Kicol\FullFlow\Exceptions\RecontractException;
+use Kicol\FullFlow\Exceptions\SubscriptionAddonException;
 use Kicol\FullFlow\Exceptions\SubscriptionAlreadyExistsException;
 use Kicol\FullFlow\Exceptions\SubscriptionNotFoundException;
 use Kicol\FullFlow\Exceptions\WhatsappVerificationException;
@@ -25,6 +26,25 @@ class FullFlowClient
         'sem_cobranca_em_aberto',
         'cobranca_nao_elegivel',
         'assinatura_sem_cliente',
+    ];
+
+    /** Códigos do adicional recorrente (v0.14) que viram SubscriptionAddonException. */
+    private const SUBSCRIPTION_ADDON_CODES = [
+        'addon_nao_encontrado',
+        'addon_nao_recorrente',
+        'assinatura_em_teste',
+        'assinatura_inativa',
+        'preco_nao_definido',
+        'modulo_fora_do_plano',
+        'cancelamento_agendado',
+        'limite_de_unidades',
+        'cobranca_indisponivel',
+        'contratacao_pendente',
+        'adicional_nao_contratado',
+        'quantidade_invalida',
+        'renovacao_ja_emitida',
+        'url_retorno_obrigatoria',
+        'erro_pagamento',
     ];
 
     /** Códigos da recontratação (v0.12) que viram RecontractException. */
@@ -327,10 +347,89 @@ class FullFlowClient
 
     /**
      * Lista pacotes excedentes (add-ons) disponíveis para um plano.
+     *
+     * @param string|null $tipo 'avulso', 'recorrente' ou 'todos' (v0.14). Sem o
+     *        parâmetro o FullFlow devolve só os avulsos, como sempre devolveu.
+     *        Cada pacote traz `tipo`; o recorrente traz também `periodicidade`,
+     *        e o `amount` dele é o preço de uma unidade por ciclo do plano.
      */
-    public function listAddons(string $planCode): array
+    public function listAddons(string $planCode, ?string $tipo = null): array
     {
-        return $this->call('get', '/addons', ['plan_code' => $planCode]);
+        $query = ['plan_code' => $planCode];
+        if ($tipo !== null) {
+            $query['tipo'] = $tipo;
+        }
+
+        return $this->call('get', '/addons', $query);
+    }
+
+    /**
+     * Adicionais recorrentes da assinatura e cota por módulo (v0.14, #4178).
+     *
+     * @return array {adicionais: array, cotas: array, valor_adicionais: float}
+     */
+    public function listSubscriptionAddons(string $uuid): array
+    {
+        return $this->callAdicional('get', "/assinaturas/{$uuid}/adicionais");
+    }
+
+    /**
+     * Contrata unidades de um adicional recorrente (v0.14, #4178). O FullFlow
+     * cobra o proporcional até a renovação; a cota só vale depois do pagamento,
+     * avisado pelo webhook `adicional.contratado`. Da renovação seguinte em
+     * diante o adicional é cobrado junto com a mensalidade.
+     *
+     * @param string $paymentMethod 'pix' (default) ou 'card'
+     * @param string|null $urlRetorno obrigatório no cartão sem cartão salvo
+     * @return array {adicional, cobranca?: {id, valor, status, pix?: {qrcode_image, payload, expires_at}, checkout?}}
+     *         `cobranca` vem null quando não há proporcional a pagar.
+     *
+     * @throws SubscriptionAddonException recusa de regra (ver os códigos na classe)
+     */
+    public function subscribeAddon(
+        string $uuid,
+        string $addonCode,
+        int $quantity = 1,
+        string $paymentMethod = 'pix',
+        ?string $urlRetorno = null,
+    ): array {
+        $data = [
+            'addon_code' => $addonCode,
+            'quantity' => $quantity,
+            'payment_method' => $paymentMethod,
+        ];
+        if ($urlRetorno !== null) {
+            $data['url_retorno'] = $urlRetorno;
+        }
+
+        return $this->callAdicional('post', "/assinaturas/{$uuid}/adicionais", $data);
+    }
+
+    /**
+     * Cancela um adicional recorrente (v0.14): vale até o fim do período já
+     * pago (`adicional.valido_ate`) e não entra na renovação seguinte.
+     *
+     * @param int|null $quantity unidades a cancelar; null cancela todas
+     * @return array {adicional: ?array, cotas: array} `adicional` vem null quando
+     *         só havia um pedido aguardando pagamento, que é desfeito na hora.
+     */
+    public function cancelSubscriptionAddon(string $uuid, string $addonCode, ?int $quantity = null): array
+    {
+        return $this->callAdicional(
+            'post',
+            "/assinaturas/{$uuid}/adicionais/{$addonCode}/cancelar",
+            $quantity !== null ? ['quantity' => $quantity] : [],
+        );
+    }
+
+    /**
+     * Desfaz o cancelamento agendado de um adicional recorrente (v0.14).
+     *
+     * @return array {adicional: array, cotas: array}
+     */
+    public function keepSubscriptionAddon(string $uuid, string $addonCode): array
+    {
+        return $this->callAdicional('post', "/assinaturas/{$uuid}/adicionais/{$addonCode}/manter");
     }
 
     /**
@@ -559,6 +658,31 @@ class FullFlowClient
     protected function call(string $method, string $path, array $data = []): array
     {
         $response = $this->http()->{$method}($path, $data);
+        return $this->handle($response);
+    }
+
+    /**
+     * Chamada dos endpoints de adicional recorrente: os códigos de recusa
+     * próprios viram SubscriptionAddonException. Fica restrito a esses
+     * endpoints para não mudar a exceção que os outros já lançam.
+     */
+    protected function callAdicional(string $method, string $path, array $data = []): array
+    {
+        $response = $this->http()->{$method}($path, $data);
+
+        if (! $response->successful()) {
+            $body = $response->json() ?: [];
+            $codigo = $body['codigo'] ?? null;
+
+            if (in_array($codigo, self::SUBSCRIPTION_ADDON_CODES, true)) {
+                throw new SubscriptionAddonException(
+                    $body['mensagem'] ?? $body['message'] ?? $response->body(),
+                    $codigo,
+                    array_diff_key($body, ['codigo' => true, 'mensagem' => true]),
+                );
+            }
+        }
+
         return $this->handle($response);
     }
 

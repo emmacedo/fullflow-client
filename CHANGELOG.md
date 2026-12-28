@@ -1,5 +1,42 @@
 # Changelog — kicol/fullflow-client
 
+## v0.14.0 — não publicada
+
+### Adicional recorrente de cota (#4178)
+
+O FullFlow passou a vender cota adicional recorrente: unidades que o assinante
+mantém enquanto paga, cobradas junto com a mensalidade (ex.: mais 1.000
+leitores por mês). É o pacote de tipo `recorrente`; o `avulso` continua sendo a
+compra única de crédito.
+
+- `listAddons($planCode, $tipo)`: segundo parâmetro opcional (`avulso`,
+  `recorrente`, `todos`). Sem ele a listagem segue devolvendo só os avulsos.
+  Cada pacote traz `tipo`; o recorrente traz `periodicidade`, e o `amount` dele
+  é o preço de uma unidade por ciclo do plano.
+- Métodos novos: `listSubscriptionAddons($uuid)`, `subscribeAddon($uuid,
+  $addonCode, $quantity, $paymentMethod, $urlRetorno)`,
+  `cancelSubscriptionAddon($uuid, $addonCode, $quantity)` e
+  `keepSubscriptionAddon($uuid, $addonCode)`.
+- Exceção nova: `SubscriptionAddonException`, com `codigo`, `detalhes`,
+  `podeTentarDeNovo()` e `temPedidoPendente()`. Só os endpoints novos a lançam.
+- Eventos novos, todos com `addonCode()`, `moduleCode()`, `unidades()`,
+  `validoAte()`, `adicionais()`, `cotas()` e `cotaDoModulo($moduleCode)`:
+  `SubscriptionAddonContracted` (`adicional.contratado`),
+  `SubscriptionAddonCancellationScheduled` (`adicional.cancelamento_agendado`),
+  `SubscriptionAddonCancellationUndone` (`adicional.cancelamento_desfeito`),
+  `SubscriptionAddonUpdated` (`adicional.atualizado`) e
+  `SubscriptionAddonEnded` (`adicional.encerrado`, com `motivo()`).
+- A consulta da assinatura e as respostas de upgrade e downgrade passam a
+  trazer `adicionais`, `cotas` e `valor_adicionais`.
+
+A cota só vale depois do pagamento do proporcional: liberar pelo evento
+`SubscriptionAddonContracted`, não pela resposta de `subscribeAddon`. Todo
+aviso leva a lista completa; o SaaS substitui o que tem guardado, sem somar.
+
+Retrocompatível e aditiva: nenhum método, exceção ou evento existente muda. O
+SaaS em versão anterior responde 200 e ignora os avisos novos, que não são
+reenviados: atualizar o pacote antes de cadastrar pacote recorrente no FullFlow.
+
 ## v0.13.0 — 2026-12-19
 
 ### Confirmação de cadastro pelo WhatsApp (#4080)

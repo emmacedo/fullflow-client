@@ -289,7 +289,49 @@ Eventos disponíveis (`Kicol\FullFlow\Events\*`): `SubscriptionTrialStarted`,
 `SubscriptionReactivated`, `SubscriptionCancellationScheduled`,
 `SubscriptionEnded`, `SubscriptionPaymentReceived`, `SubscriptionTrialExtended`
 (v0.10), `AddonConfirmed`, `AddonRefunded` (v0.10), `FullFlowPlanUpdated` e
-`WhatsappConfirmationReceived` (v0.13).
+`WhatsappConfirmationReceived` (v0.13). Do adicional recorrente (v0.14):
+`SubscriptionAddonContracted`, `SubscriptionAddonCancellationScheduled`,
+`SubscriptionAddonCancellationUndone`, `SubscriptionAddonUpdated` e
+`SubscriptionAddonEnded`.
+
+### Adicional recorrente de cota (v0.14)
+
+Cota que o assinante mantém enquanto paga, cobrada junto com a mensalidade.
+
+```php
+// Pacotes recorrentes do plano (amount = preço de uma unidade por ciclo).
+$pacotes = FullFlow::listAddons('pro_mensal', 'recorrente')['addons'];
+
+// Contratar: cobra o proporcional até a renovação.
+try {
+    $r = FullFlow::subscribeAddon($uuid, 'leitores_1000', 2);            // Pix
+    $pix = $r['cobranca']['pix'] ?? null;                                // null: nada a pagar, já ativo
+} catch (SubscriptionAddonException $e) {
+    if ($e->temPedidoPendente()) {
+        $pix = $e->detalhes['cobranca']['pix'] ?? null;                  // pedido anterior em aberto
+    }
+    // $e->codigo: assinatura_em_teste, preco_nao_definido, modulo_fora_do_plano...
+}
+
+FullFlow::listSubscriptionAddons($uuid);                 // adicionais, cotas, valor_adicionais
+FullFlow::cancelSubscriptionAddon($uuid, 'leitores_1000');   // vale até o fim do período pago
+FullFlow::keepSubscriptionAddon($uuid, 'leitores_1000');     // desfaz o cancelamento
+```
+
+A cota só vale depois do pagamento. Libere pelo evento, e sempre substituindo
+o que está guardado pela lista que chega:
+
+```php
+public function handle(SubscriptionAddonContracted $e): void
+{
+    $conta = Conta::where('fullflow_ref', $e->externalReference())->firstOrFail();
+    $conta->update(['limite_leitores' => $e->cotaDoModulo('leitores')]);
+}
+```
+
+`cotaDoModulo()` devolve o total (plano + adicionais) ou `null` quando o plano
+não limita o módulo. Os cinco eventos trazem a mesma lista: o mesmo listener,
+registrado em cada um dos cinco, mantém o limite local certo.
 
 ### Confirmação de cadastro pelo WhatsApp (v0.13)
 
