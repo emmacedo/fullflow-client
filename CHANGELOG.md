@@ -19,6 +19,8 @@ compra única de crédito.
   `keepSubscriptionAddon($uuid, $addonCode)`.
 - `quoteSubscriptionAddon($uuid, $addonCode, $quantity)`: só a cotação, sem
   criar pedido, para mostrar o valor antes de debitar o cartão salvo.
+- `subscribeAddon` aceita `$valorEsperado` (o valor que a cotação mostrou): se
+  o calculado for maior, lança `valor_mudou` com a cotação nova e não cobra.
 - Com a renovação da assinatura emitida e não paga, contratar, cancelar e
   manter lançam `renovacao_em_aberto` (`exigeRenovacaoPaga()`): o assinante
   paga a renovação e repete a ação.

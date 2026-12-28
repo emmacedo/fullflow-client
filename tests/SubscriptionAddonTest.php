@@ -87,10 +87,10 @@ class SubscriptionAddonTest extends TestCase
     {
         Http::fake(['*' => Http::response(['adicional' => self::ADICIONAL, 'cobranca' => null], 201)]);
 
-        $this->client()->subscribeAddon('sub-1', 'leitores_1000', 1, 'card', 'https://saas.test/volta');
+        $this->client()->subscribeAddon('sub-1', 'leitores_1000', 1, 'card', 'https://saas.test/volta', 25.27);
 
         Http::assertSent(fn (Request $req) => $req->data() === [
-            'addon_code' => 'leitores_1000', 'quantity' => 1, 'payment_method' => 'card', 'url_retorno' => 'https://saas.test/volta',
+            'addon_code' => 'leitores_1000', 'quantity' => 1, 'payment_method' => 'card', 'url_retorno' => 'https://saas.test/volta', 'valor_esperado' => 25.27,
         ]);
     }
 
@@ -141,6 +141,7 @@ class SubscriptionAddonTest extends TestCase
             'renovação emitida' => [409, 'renovacao_ja_emitida'],
             'sem retorno' => [422, 'url_retorno_obrigatoria'],
             'renovação em aberto' => [409, 'renovacao_em_aberto'],
+            'valor mudou' => [409, 'valor_mudou'],
             'provedor' => [502, 'erro_pagamento'],
         ];
     }

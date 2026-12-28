@@ -45,6 +45,7 @@ class FullFlowClient
         'renovacao_ja_emitida',
         'pagamento_em_andamento',
         'renovacao_em_aberto',
+        'valor_mudou',
         'url_retorno_obrigatoria',
         'erro_pagamento',
     ];
@@ -394,6 +395,7 @@ class FullFlowClient
         int $quantity = 1,
         string $paymentMethod = 'pix',
         ?string $urlRetorno = null,
+        ?float $valorEsperado = null,
     ): array {
         $data = [
             'addon_code' => $addonCode,
@@ -402,6 +404,11 @@ class FullFlowClient
         ];
         if ($urlRetorno !== null) {
             $data['url_retorno'] = $urlRetorno;
+        }
+        // O valor que o assinante confirmou na tela (de quoteSubscriptionAddon):
+        // se o calculado for maior, o FullFlow recusa com `valor_mudou`.
+        if ($valorEsperado !== null) {
+            $data['valor_esperado'] = $valorEsperado;
         }
 
         return $this->callAdicional('post', "/assinaturas/{$uuid}/adicionais", $data);
