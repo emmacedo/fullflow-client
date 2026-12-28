@@ -44,6 +44,7 @@ class FullFlowClient
         'quantidade_invalida',
         'renovacao_ja_emitida',
         'pagamento_em_andamento',
+        'renovacao_em_aberto',
         'url_retorno_obrigatoria',
         'erro_pagamento',
     ];
@@ -404,6 +405,23 @@ class FullFlowClient
         }
 
         return $this->callAdicional('post', "/assinaturas/{$uuid}/adicionais", $data);
+    }
+
+    /**
+     * Quanto a contratação cobraria agora, sem criar pedido nem cobrar
+     * (v0.14): para mostrar o valor antes de debitar o cartão salvo.
+     *
+     * @return array {addon_code, unidades, valor, valor_unitario_por_ciclo, valor_por_ciclo, dias_restantes, dias_do_periodo, proxima_renovacao}
+     *
+     * @throws SubscriptionAddonException as mesmas recusas de subscribeAddon
+     */
+    public function quoteSubscriptionAddon(string $uuid, string $addonCode, int $quantity = 1): array
+    {
+        return $this->callAdicional('post', "/assinaturas/{$uuid}/adicionais", [
+            'addon_code' => $addonCode,
+            'quantity' => $quantity,
+            'simular' => true,
+        ])['cotacao'] ?? [];
     }
 
     /**

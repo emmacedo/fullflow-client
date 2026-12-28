@@ -17,6 +17,11 @@ compra única de crédito.
   $addonCode, $quantity, $paymentMethod, $urlRetorno)`,
   `cancelSubscriptionAddon($uuid, $addonCode, $quantity)` e
   `keepSubscriptionAddon($uuid, $addonCode)`.
+- `quoteSubscriptionAddon($uuid, $addonCode, $quantity)`: só a cotação, sem
+  criar pedido, para mostrar o valor antes de debitar o cartão salvo.
+- Com a renovação da assinatura emitida e não paga, contratar, cancelar e
+  manter lançam `renovacao_em_aberto` (`exigeRenovacaoPaga()`): o assinante
+  paga a renovação e repete a ação.
 - Exceção nova: `SubscriptionAddonException`, com `codigo`, `detalhes`,
   `podeTentarDeNovo()` e `temPedidoPendente()`. Só os endpoints novos a lançam.
 - Eventos novos, todos com `addonCode()`, `moduleCode()`, `unidades()`,

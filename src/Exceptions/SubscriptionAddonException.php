@@ -7,6 +7,9 @@ namespace Kicol\FullFlow\Exceptions;
  * concluiu a operação. `$codigo` é o código do envelope de erro, para o SaaS
  * traduzir em mensagem ao assinante:
  *
+ *  - renovacao_em_aberto      — há renovação da assinatura emitida e não paga: pagar antes de
+ *                               contratar, cancelar ou manter; `$detalhes['renovacao']` traz
+ *                               `valor` e `vencimento`
  *  - addon_nao_encontrado     — pacote inexistente, inativo ou de outro produto (404)
  *  - addon_nao_recorrente     — o pacote é de compra avulsa: usar purchaseAddon
  *  - assinatura_em_teste      — só depois do primeiro pagamento da assinatura
@@ -44,6 +47,12 @@ class SubscriptionAddonException extends FullFlowException
     public function podeTentarDeNovo(): bool
     {
         return $this->codigo === 'erro_pagamento';
+    }
+
+    /** A renovação da assinatura precisa ser paga antes desta ação. */
+    public function exigeRenovacaoPaga(): bool
+    {
+        return $this->codigo === 'renovacao_em_aberto';
     }
 
     /** Já existe pedido aguardando pagamento: mostrar a cobrança de `$detalhes`. */

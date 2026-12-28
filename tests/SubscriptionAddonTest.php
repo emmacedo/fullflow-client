@@ -111,6 +111,18 @@ class SubscriptionAddonTest extends TestCase
         $this->assertSame(['POST', '/api/v1/assinaturas/sub-1/adicionais/leitores_1000/manter', []], $chamadas[3]);
     }
 
+    public function test_cotar_manda_simular_e_devolve_so_a_cotacao(): void
+    {
+        Http::fake(['*' => Http::response(['cotacao' => ['valor' => 50.54, 'valor_por_ciclo' => 79.8]])]);
+
+        $cotacao = $this->client()->quoteSubscriptionAddon('sub-1', 'leitores_1000', 2);
+
+        $this->assertSame(50.54, $cotacao['valor']);
+        Http::assertSent(fn (Request $req) => $req->method() === 'POST'
+            && str_ends_with($req->url(), '/assinaturas/sub-1/adicionais')
+            && $req->data() === ['addon_code' => 'leitores_1000', 'quantity' => 2, 'simular' => true]);
+    }
+
     /** @return array<string, array{0: int, 1: string}> */
     public static function codigosDoAdicional(): array
     {
@@ -128,6 +140,7 @@ class SubscriptionAddonTest extends TestCase
             'quantidade' => [409, 'quantidade_invalida'],
             'renovação emitida' => [409, 'renovacao_ja_emitida'],
             'sem retorno' => [422, 'url_retorno_obrigatoria'],
+            'renovação em aberto' => [409, 'renovacao_em_aberto'],
             'provedor' => [502, 'erro_pagamento'],
         ];
     }
