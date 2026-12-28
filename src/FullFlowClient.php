@@ -43,6 +43,7 @@ class FullFlowClient
         'adicional_nao_contratado',
         'quantidade_invalida',
         'renovacao_ja_emitida',
+        'pagamento_em_andamento',
         'url_retorno_obrigatoria',
         'erro_pagamento',
     ];

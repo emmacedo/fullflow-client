@@ -21,6 +21,8 @@ namespace Kicol\FullFlow\Exceptions;
  *  - adicional_nao_contratado — a assinatura não tem este adicional (404)
  *  - quantidade_invalida      — unidades a cancelar fora do intervalo
  *  - renovacao_ja_emitida     — a renovação saiu sem o adicional: contratar de novo
+ *  - pagamento_em_andamento   — no cancelar: o pedido está pago ou em pagamento e NÃO foi
+ *                               cancelado; `$detalhes` traz `adicional` e `cobranca`
  *  - url_retorno_obrigatoria  — cartão sem cartão salvo exige `$urlRetorno` (422)
  *  - erro_pagamento           — o provedor não gerou a cobrança (502)
  *
@@ -47,6 +49,6 @@ class SubscriptionAddonException extends FullFlowException
     /** Já existe pedido aguardando pagamento: mostrar a cobrança de `$detalhes`. */
     public function temPedidoPendente(): bool
     {
-        return $this->codigo === 'contratacao_pendente';
+        return in_array($this->codigo, ['contratacao_pendente', 'pagamento_em_andamento'], true);
     }
 }

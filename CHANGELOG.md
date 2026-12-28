@@ -26,6 +26,9 @@ compra única de crédito.
   `SubscriptionAddonCancellationUndone` (`adicional.cancelamento_desfeito`),
   `SubscriptionAddonUpdated` (`adicional.atualizado`) e
   `SubscriptionAddonEnded` (`adicional.encerrado`, com `motivo()`).
+- `listSubscriptionAddons` traz também `pedidos_recentes` (48 horas), com o
+  `desfecho` de cada pedido. O cancelar lança `pagamento_em_andamento` quando
+  o pedido está pago ou em pagamento e não foi cancelado.
 - A consulta da assinatura e as respostas de upgrade e downgrade passam a
   trazer `adicionais`, `cotas` e `valor_adicionais`.
 
