@@ -15,9 +15,11 @@ não sai do FullFlow.
 - `quoteAddonItem($subscriptionCode, $addonCode, $custo, $referenciaItem)`: o
   valor a mostrar ao assinante, sem criar compra.
 - `purchaseAddonItem($subscriptionCode, $addonCode, $custo, $referenciaItem,
-  $paymentMethod, $valorEsperado, $urlRetorno, $guardarCartao, $consentimento)`:
+  $paymentMethod, $valorEsperado, $urlRetorno, $guardarCartao, $consentimento,
+  $novaCompra)`:
   a compra. Lança `SubscriptionAddonException` com `valor_mudou` (traz
-  `detalhes['cotacao']`) ou `pagamento_em_andamento`.
+  `detalhes['cotacao']`), `pagamento_em_andamento` ou `item_ja_comprado` (item
+  já pago; para comprar de novo, último parâmetro `$novaCompra = true`).
 - O webhook `addon.confirmado` e `getAddonPurchase()` trazem `referencia_item`.
 
 ### Adicional recorrente de cota (#4178)

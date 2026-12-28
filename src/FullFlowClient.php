@@ -30,6 +30,7 @@ class FullFlowClient
 
     /** Códigos do adicional recorrente (v0.14) que viram SubscriptionAddonException. */
     private const SUBSCRIPTION_ADDON_CODES = [
+        'item_ja_comprado',
         'addon_nao_encontrado',
         'addon_nao_recorrente',
         'assinatura_em_teste',
@@ -541,7 +542,8 @@ class FullFlowClient
      *        SubscriptionAddonException `valor_mudou`, com `detalhes['cotacao']`.
      * @return array {purchase_id, addon_code, total_amount, referencia_item, status, payment_method, pix?, checkout?}
      *
-     * @throws SubscriptionAddonException `valor_mudou` ou `pagamento_em_andamento`
+     * @throws SubscriptionAddonException `valor_mudou`, `pagamento_em_andamento` ou
+     *         `item_ja_comprado` (traz `detalhes['purchase_id']`; repita com `$novaCompra`)
      */
     public function purchaseAddonItem(
         string $subscriptionCode,
@@ -553,6 +555,7 @@ class FullFlowClient
         ?string $urlRetorno = null,
         ?bool $guardarCartao = null,
         ?array $consentimento = null,
+        bool $novaCompra = false,
     ): array {
         $data = [
             'subscription_code' => $subscriptionCode,
@@ -573,6 +576,11 @@ class FullFlowClient
         }
         if ($consentimento !== null) {
             $data['consentimento'] = $consentimento;
+        }
+        // Item já pago só se compra de novo com confirmação do assinante;
+        // sem isso o FullFlow lança `item_ja_comprado`.
+        if ($novaCompra) {
+            $data['nova_compra'] = true;
         }
 
         return $this->callAdicional('post', '/addons/comprar', $data);
