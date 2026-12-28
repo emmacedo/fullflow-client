@@ -2,6 +2,24 @@
 
 ## v0.14.0 — não publicada
 
+### Pacote avulso de preço variável (#4184)
+
+Para item cujo custo muda a cada venda (ex.: narração de um livro). O SaaS
+calcula o custo; o FullFlow aplica a margem e o preço mínimo e cobra. A margem
+não sai do FullFlow.
+
+- `listAddons($planCode, $tipo, $preco)`: terceiro parâmetro opcional (`fixo`,
+  `variavel`, `todos`). Sem ele a listagem segue devolvendo só os pacotes de
+  preço fixo. Cada pacote traz `preco`; o variável vem com `amount: null` e
+  `preco_minimo`.
+- `quoteAddonItem($subscriptionCode, $addonCode, $custo, $referenciaItem)`: o
+  valor a mostrar ao assinante, sem criar compra.
+- `purchaseAddonItem($subscriptionCode, $addonCode, $custo, $referenciaItem,
+  $paymentMethod, $valorEsperado, $urlRetorno, $guardarCartao, $consentimento)`:
+  a compra. Lança `SubscriptionAddonException` com `valor_mudou` (traz
+  `detalhes['cotacao']`) ou `pagamento_em_andamento`.
+- O webhook `addon.confirmado` e `getAddonPurchase()` trazem `referencia_item`.
+
 ### Adicional recorrente de cota (#4178)
 
 O FullFlow passou a vender cota adicional recorrente: unidades que o assinante

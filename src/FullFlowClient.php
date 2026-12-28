@@ -356,11 +356,15 @@ class FullFlowClient
      *        Cada pacote traz `tipo`; o recorrente traz também `periodicidade`,
      *        e o `amount` dele é o preço de uma unidade por ciclo do plano.
      */
-    public function listAddons(string $planCode, ?string $tipo = null): array
+    public function listAddons(string $planCode, ?string $tipo = null, ?string $preco = null): array
     {
         $query = ['plan_code' => $planCode];
         if ($tipo !== null) {
             $query['tipo'] = $tipo;
+        }
+        // v0.14 (#4184): 'fixo' (padrão do FullFlow), 'variavel' ou 'todos'.
+        if ($preco !== null) {
+            $query['preco'] = $preco;
         }
 
         return $this->call('get', '/addons', $query);
@@ -501,6 +505,77 @@ class FullFlowClient
         }
 
         return $this->call('post', '/addons/comprar', $data);
+    }
+
+    /**
+     * Preço de venda de um item de pacote de preço variável (v0.14, #4184),
+     * sem criar compra. O SaaS informa o custo do item (ex.: a narração de um
+     * livro); o FullFlow aplica a margem e o preço mínimo e devolve o valor a
+     * mostrar ao assinante. A margem não vem na resposta.
+     *
+     * @return array {addon_code, referencia_item, custo, valor, preco_minimo_aplicado}
+     */
+    public function quoteAddonItem(string $subscriptionCode, string $addonCode, float $custo, ?string $referenciaItem = null): array
+    {
+        $data = [
+            'subscription_code' => $subscriptionCode,
+            'addon_code' => $addonCode,
+            'custo' => $custo,
+        ];
+        if ($referenciaItem !== null) {
+            $data['referencia_item'] = $referenciaItem;
+        }
+
+        return $this->call('post', '/addons/cotar', $data);
+    }
+
+    /**
+     * Compra um item de pacote de preço variável (v0.14, #4184). O FullFlow
+     * recalcula o preço a partir do custo e cobra o que ele calculou. Um novo
+     * pedido do mesmo `$referenciaItem` desfaz o anterior ainda sem pagamento.
+     * A confirmação chega pelo webhook `addon.confirmado`, que traz
+     * `referencia_item`: é por ela que o SaaS sabe qual item liberar.
+     *
+     * @param float|null $valorEsperado o `valor` que quoteAddonItem devolveu e o
+     *        assinante confirmou. Se o valor atual for maior, lança
+     *        SubscriptionAddonException `valor_mudou`, com `detalhes['cotacao']`.
+     * @return array {purchase_id, addon_code, total_amount, referencia_item, status, payment_method, pix?, checkout?}
+     *
+     * @throws SubscriptionAddonException `valor_mudou` ou `pagamento_em_andamento`
+     */
+    public function purchaseAddonItem(
+        string $subscriptionCode,
+        string $addonCode,
+        float $custo,
+        string $referenciaItem,
+        string $paymentMethod = 'pix',
+        ?float $valorEsperado = null,
+        ?string $urlRetorno = null,
+        ?bool $guardarCartao = null,
+        ?array $consentimento = null,
+    ): array {
+        $data = [
+            'subscription_code' => $subscriptionCode,
+            'addon_code' => $addonCode,
+            'quantity' => 1,
+            'custo' => $custo,
+            'referencia_item' => $referenciaItem,
+            'payment_method' => $paymentMethod,
+        ];
+        if ($valorEsperado !== null) {
+            $data['valor_esperado'] = $valorEsperado;
+        }
+        if ($urlRetorno !== null) {
+            $data['url_retorno'] = $urlRetorno;
+        }
+        if ($guardarCartao !== null) {
+            $data['guardar_cartao'] = $guardarCartao;
+        }
+        if ($consentimento !== null) {
+            $data['consentimento'] = $consentimento;
+        }
+
+        return $this->callAdicional('post', '/addons/comprar', $data);
     }
 
     /**
