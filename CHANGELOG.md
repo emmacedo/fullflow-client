@@ -1,6 +1,6 @@
 # Changelog — kicol/fullflow-client
 
-## v0.14.2 — não publicada
+## v0.14.2 — 2026-12-29
 
 Correção de segurança (#4195). Os métodos que montam o endereço da chamada com
 um valor recebido de fora (identificador da assinatura, do cartão, da compra,
