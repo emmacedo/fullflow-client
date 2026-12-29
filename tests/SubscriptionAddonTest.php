@@ -210,6 +210,20 @@ class SubscriptionAddonTest extends TestCase
         }
     }
 
+    public function test_compra_avulsa_com_pedido_em_andamento_lanca_recusa_propria(): void
+    {
+        Http::fake(['*' => Http::response(['codigo' => 'pagamento_em_andamento', 'mensagem' => 'Já há um pedido em andamento.'], 409)]);
+
+        try {
+            $this->client()->purchaseAddon('sub_x', 'pacote_5k', 1);
+            $this->fail('Esperava SubscriptionAddonException.');
+        } catch (SubscriptionAddonException $e) {
+            $this->assertSame('pagamento_em_andamento', $e->codigo);
+            $this->assertSame('Já há um pedido em andamento.', $e->getMessage());
+            $this->assertInstanceOf(FullFlowException::class, $e);
+        }
+    }
+
     /** @return array<string, array{0: string, 1: class-string}> */
     public static function avisosDoAdicional(): array
     {

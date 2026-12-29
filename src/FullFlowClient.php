@@ -505,7 +505,32 @@ class FullFlowClient
             $data['url_retorno'] = $urlRetorno;
         }
 
-        return $this->call('post', '/addons/comprar', $data);
+        return $this->callCompraAvulsa($data);
+    }
+
+    /**
+     * Compra avulsa de preço fixo (v0.14.1): só a recusa da trava de pedido
+     * simultâneo (409 `pagamento_em_andamento`) vira SubscriptionAddonException,
+     * para o SaaS mostrar "aguarde" em vez de erro. Os demais códigos seguem
+     * com a exceção que a compra avulsa sempre lançou.
+     */
+    protected function callCompraAvulsa(array $data): array
+    {
+        $response = $this->http()->post('/addons/comprar', $data);
+
+        if ($response->status() === 409) {
+            $body = $response->json() ?: [];
+
+            if (($body['codigo'] ?? null) === 'pagamento_em_andamento') {
+                throw new SubscriptionAddonException(
+                    $body['mensagem'] ?? $body['message'] ?? $response->body(),
+                    'pagamento_em_andamento',
+                    array_diff_key($body, ['codigo' => true, 'mensagem' => true]),
+                );
+            }
+        }
+
+        return $this->handle($response);
     }
 
     /**
