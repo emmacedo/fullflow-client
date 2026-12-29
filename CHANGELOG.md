@@ -1,6 +1,6 @@
 # Changelog — kicol/fullflow-client
 
-## v0.14.1 — não publicada
+## v0.14.1 — 2026-12-29
 
 - `purchaseAddon`: a recusa da trava de pedido simultâneo do FullFlow (409
   `pagamento_em_andamento`, #4184) passa a vir como `SubscriptionAddonException`
