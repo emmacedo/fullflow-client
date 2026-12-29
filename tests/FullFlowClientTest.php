@@ -158,4 +158,68 @@ class FullFlowClientTest extends TestCase
 
         Http::assertSent(fn ($request) => $request->data()['payment_method'] === 'card');
     }
+
+    // ---- v0.14 (#4184): pacote de preço variável ----
+
+    public function test_list_addons_envia_preco_so_quando_informado(): void
+    {
+        Http::fake(['*' => Http::response(['addons' => []], 200)]);
+
+        $this->client()->listAddons('pro');
+        $this->client()->listAddons('pro', null, 'variavel');
+
+        Http::assertSent(fn ($r) => ! str_contains($r->url(), 'preco='));
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'preco=variavel') && ! str_contains($r->url(), 'tipo='));
+    }
+
+    public function test_quote_addon_item_envia_o_custo_e_devolve_a_cotacao(): void
+    {
+        Http::fake(['*' => Http::response(['addon_code' => 'narracao', 'custo' => 12.0, 'valor' => 30.0, 'preco_minimo_aplicado' => false], 200)]);
+
+        $cotacao = $this->client()->quoteAddonItem('loja_1', 'narracao', 12.0, 'livro-77');
+
+        $this->assertSame(30.0, (float) $cotacao['valor']);
+        Http::assertSent(function ($request) {
+            $data = $request->data();
+
+            return str_contains($request->url(), '/addons/cotar')
+                && $data['subscription_code'] === 'loja_1'
+                && $data['custo'] === 12.0
+                && $data['referencia_item'] === 'livro-77';
+        });
+    }
+
+    public function test_purchase_addon_item_envia_custo_referencia_e_valor_esperado(): void
+    {
+        Http::fake(['*' => Http::response(['purchase_id' => 'p1', 'status' => 'pendente', 'total_amount' => 30.0], 201)]);
+
+        $this->client()->purchaseAddonItem('loja_1', 'narracao', 12.0, 'livro-77', 'pix', 30.0);
+
+        Http::assertSent(function ($request) {
+            $data = $request->data();
+
+            return str_contains($request->url(), '/addons/comprar')
+                && $data['quantity'] === 1
+                && $data['custo'] === 12.0
+                && $data['referencia_item'] === 'livro-77'
+                && $data['valor_esperado'] === 30.0
+                && ! array_key_exists('url_retorno', $data);
+        });
+    }
+
+    public function test_purchase_addon_item_lanca_valor_mudou_com_a_cotacao_nova(): void
+    {
+        Http::fake(['*' => Http::response([
+            'codigo' => 'valor_mudou', 'mensagem' => 'O valor deste item mudou.',
+            'cotacao' => ['valor' => 36.0],
+        ], 409)]);
+
+        try {
+            $this->client()->purchaseAddonItem('loja_1', 'narracao', 12.0, 'livro-77', 'pix', 30.0);
+            $this->fail('Esperava SubscriptionAddonException.');
+        } catch (\Kicol\FullFlow\Exceptions\SubscriptionAddonException $e) {
+            $this->assertSame('valor_mudou', $e->codigo);
+            $this->assertSame(36.0, (float) $e->detalhes['cotacao']['valor']);
+        }
+    }
 }

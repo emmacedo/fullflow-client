@@ -1,5 +1,72 @@
 # Changelog — kicol/fullflow-client
 
+## v0.14.0 — 2026-12-29
+
+### Pacote avulso de preço variável (#4184)
+
+Para item cujo custo muda a cada venda (ex.: narração de um livro). O SaaS
+calcula o custo; o FullFlow aplica a margem e o preço mínimo e cobra. A margem
+não sai do FullFlow.
+
+- `listAddons($planCode, $tipo, $preco)`: terceiro parâmetro opcional (`fixo`,
+  `variavel`, `todos`). Sem ele a listagem segue devolvendo só os pacotes de
+  preço fixo. Cada pacote traz `preco`; o variável vem com `amount: null` e
+  `preco_minimo`.
+- `quoteAddonItem($subscriptionCode, $addonCode, $custo, $referenciaItem)`: o
+  valor a mostrar ao assinante, sem criar compra.
+- `purchaseAddonItem($subscriptionCode, $addonCode, $custo, $referenciaItem,
+  $paymentMethod, $valorEsperado, $urlRetorno, $guardarCartao, $consentimento,
+  $novaCompra)`:
+  a compra. Lança `SubscriptionAddonException` com `valor_mudou` (traz
+  `detalhes['cotacao']`), `pagamento_em_andamento` ou `item_ja_comprado` (item
+  já pago; para comprar de novo, último parâmetro `$novaCompra = true`).
+- O webhook `addon.confirmado` e `getAddonPurchase()` trazem `referencia_item`.
+
+### Adicional recorrente de cota (#4178)
+
+O FullFlow passou a vender cota adicional recorrente: unidades que o assinante
+mantém enquanto paga, cobradas junto com a mensalidade (ex.: mais 1.000
+leitores por mês). É o pacote de tipo `recorrente`; o `avulso` continua sendo a
+compra única de crédito.
+
+- `listAddons($planCode, $tipo)`: segundo parâmetro opcional (`avulso`,
+  `recorrente`, `todos`). Sem ele a listagem segue devolvendo só os avulsos.
+  Cada pacote traz `tipo`; o recorrente traz `periodicidade`, e o `amount` dele
+  é o preço de uma unidade por ciclo do plano.
+- Métodos novos: `listSubscriptionAddons($uuid)`, `subscribeAddon($uuid,
+  $addonCode, $quantity, $paymentMethod, $urlRetorno)`,
+  `cancelSubscriptionAddon($uuid, $addonCode, $quantity)` e
+  `keepSubscriptionAddon($uuid, $addonCode)`.
+- `quoteSubscriptionAddon($uuid, $addonCode, $quantity)`: só a cotação, sem
+  criar pedido, para mostrar o valor antes de debitar o cartão salvo.
+- `subscribeAddon` aceita `$valorEsperado` (o valor que a cotação mostrou): se
+  o calculado for maior, lança `valor_mudou` com a cotação nova e não cobra.
+- Com a renovação da assinatura emitida e não paga, contratar, cancelar e
+  manter lançam `renovacao_em_aberto` (`exigeRenovacaoPaga()`): o assinante
+  paga a renovação e repete a ação.
+- Exceção nova: `SubscriptionAddonException`, com `codigo`, `detalhes`,
+  `podeTentarDeNovo()` e `temPedidoPendente()`. Só os endpoints novos a lançam.
+- Eventos novos, todos com `addonCode()`, `moduleCode()`, `unidades()`,
+  `validoAte()`, `adicionais()`, `cotas()` e `cotaDoModulo($moduleCode)`:
+  `SubscriptionAddonContracted` (`adicional.contratado`),
+  `SubscriptionAddonCancellationScheduled` (`adicional.cancelamento_agendado`),
+  `SubscriptionAddonCancellationUndone` (`adicional.cancelamento_desfeito`),
+  `SubscriptionAddonUpdated` (`adicional.atualizado`) e
+  `SubscriptionAddonEnded` (`adicional.encerrado`, com `motivo()`).
+- `listSubscriptionAddons` traz também `pedidos_recentes` (48 horas), com o
+  `desfecho` de cada pedido. O cancelar lança `pagamento_em_andamento` quando
+  o pedido está pago ou em pagamento e não foi cancelado.
+- A consulta da assinatura e as respostas de upgrade e downgrade passam a
+  trazer `adicionais`, `cotas` e `valor_adicionais`.
+
+A cota só vale depois do pagamento do proporcional: liberar pelo evento
+`SubscriptionAddonContracted`, não pela resposta de `subscribeAddon`. Todo
+aviso leva a lista completa; o SaaS substitui o que tem guardado, sem somar.
+
+Retrocompatível e aditiva: nenhum método, exceção ou evento existente muda. O
+SaaS em versão anterior responde 200 e ignora os avisos novos, que não são
+reenviados: atualizar o pacote antes de cadastrar pacote recorrente no FullFlow.
+
 ## v0.13.0 — 2026-12-19
 
 ### Confirmação de cadastro pelo WhatsApp (#4080)

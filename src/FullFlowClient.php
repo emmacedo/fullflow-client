@@ -13,6 +13,7 @@ use Kicol\FullFlow\Exceptions\InvalidPayloadException;
 use Kicol\FullFlow\Exceptions\InvalidTransitionException;
 use Kicol\FullFlow\Exceptions\LastCardException;
 use Kicol\FullFlow\Exceptions\RecontractException;
+use Kicol\FullFlow\Exceptions\SubscriptionAddonException;
 use Kicol\FullFlow\Exceptions\SubscriptionAlreadyExistsException;
 use Kicol\FullFlow\Exceptions\SubscriptionNotFoundException;
 use Kicol\FullFlow\Exceptions\WhatsappVerificationException;
@@ -25,6 +26,29 @@ class FullFlowClient
         'sem_cobranca_em_aberto',
         'cobranca_nao_elegivel',
         'assinatura_sem_cliente',
+    ];
+
+    /** Códigos do adicional recorrente (v0.14) que viram SubscriptionAddonException. */
+    private const SUBSCRIPTION_ADDON_CODES = [
+        'item_ja_comprado',
+        'addon_nao_encontrado',
+        'addon_nao_recorrente',
+        'assinatura_em_teste',
+        'assinatura_inativa',
+        'preco_nao_definido',
+        'modulo_fora_do_plano',
+        'cancelamento_agendado',
+        'limite_de_unidades',
+        'cobranca_indisponivel',
+        'contratacao_pendente',
+        'adicional_nao_contratado',
+        'quantidade_invalida',
+        'renovacao_ja_emitida',
+        'pagamento_em_andamento',
+        'renovacao_em_aberto',
+        'valor_mudou',
+        'url_retorno_obrigatoria',
+        'erro_pagamento',
     ];
 
     /** Códigos da recontratação (v0.12) que viram RecontractException. */
@@ -327,10 +351,116 @@ class FullFlowClient
 
     /**
      * Lista pacotes excedentes (add-ons) disponíveis para um plano.
+     *
+     * @param string|null $tipo 'avulso', 'recorrente' ou 'todos' (v0.14). Sem o
+     *        parâmetro o FullFlow devolve só os avulsos, como sempre devolveu.
+     *        Cada pacote traz `tipo`; o recorrente traz também `periodicidade`,
+     *        e o `amount` dele é o preço de uma unidade por ciclo do plano.
      */
-    public function listAddons(string $planCode): array
+    public function listAddons(string $planCode, ?string $tipo = null, ?string $preco = null): array
     {
-        return $this->call('get', '/addons', ['plan_code' => $planCode]);
+        $query = ['plan_code' => $planCode];
+        if ($tipo !== null) {
+            $query['tipo'] = $tipo;
+        }
+        // v0.14 (#4184): 'fixo' (padrão do FullFlow), 'variavel' ou 'todos'.
+        if ($preco !== null) {
+            $query['preco'] = $preco;
+        }
+
+        return $this->call('get', '/addons', $query);
+    }
+
+    /**
+     * Adicionais recorrentes da assinatura e cota por módulo (v0.14, #4178).
+     *
+     * @return array {adicionais: array, cotas: array, valor_adicionais: float}
+     */
+    public function listSubscriptionAddons(string $uuid): array
+    {
+        return $this->callAdicional('get', "/assinaturas/{$uuid}/adicionais");
+    }
+
+    /**
+     * Contrata unidades de um adicional recorrente (v0.14, #4178). O FullFlow
+     * cobra o proporcional até a renovação; a cota só vale depois do pagamento,
+     * avisado pelo webhook `adicional.contratado`. Da renovação seguinte em
+     * diante o adicional é cobrado junto com a mensalidade.
+     *
+     * @param string $paymentMethod 'pix' (default) ou 'card'
+     * @param string|null $urlRetorno obrigatório no cartão sem cartão salvo
+     * @return array {adicional, cobranca?: {id, valor, status, pix?: {qrcode_image, payload, expires_at}, checkout?}}
+     *         `cobranca` vem null quando não há proporcional a pagar.
+     *
+     * @throws SubscriptionAddonException recusa de regra (ver os códigos na classe)
+     */
+    public function subscribeAddon(
+        string $uuid,
+        string $addonCode,
+        int $quantity = 1,
+        string $paymentMethod = 'pix',
+        ?string $urlRetorno = null,
+        ?float $valorEsperado = null,
+    ): array {
+        $data = [
+            'addon_code' => $addonCode,
+            'quantity' => $quantity,
+            'payment_method' => $paymentMethod,
+        ];
+        if ($urlRetorno !== null) {
+            $data['url_retorno'] = $urlRetorno;
+        }
+        // O valor que o assinante confirmou na tela (de quoteSubscriptionAddon):
+        // se o calculado for maior, o FullFlow recusa com `valor_mudou`.
+        if ($valorEsperado !== null) {
+            $data['valor_esperado'] = $valorEsperado;
+        }
+
+        return $this->callAdicional('post', "/assinaturas/{$uuid}/adicionais", $data);
+    }
+
+    /**
+     * Quanto a contratação cobraria agora, sem criar pedido nem cobrar
+     * (v0.14): para mostrar o valor antes de debitar o cartão salvo.
+     *
+     * @return array {addon_code, unidades, valor, valor_unitario_por_ciclo, valor_por_ciclo, dias_restantes, dias_do_periodo, proxima_renovacao}
+     *
+     * @throws SubscriptionAddonException as mesmas recusas de subscribeAddon
+     */
+    public function quoteSubscriptionAddon(string $uuid, string $addonCode, int $quantity = 1): array
+    {
+        return $this->callAdicional('post', "/assinaturas/{$uuid}/adicionais", [
+            'addon_code' => $addonCode,
+            'quantity' => $quantity,
+            'simular' => true,
+        ])['cotacao'] ?? [];
+    }
+
+    /**
+     * Cancela um adicional recorrente (v0.14): vale até o fim do período já
+     * pago (`adicional.valido_ate`) e não entra na renovação seguinte.
+     *
+     * @param int|null $quantity unidades a cancelar; null cancela todas
+     * @return array {adicional: ?array, cotas: array} `adicional` vem null quando
+     *         só havia um pedido aguardando pagamento, que é desfeito na hora.
+     */
+    public function cancelSubscriptionAddon(string $uuid, string $addonCode, ?int $quantity = null): array
+    {
+        return $this->callAdicional(
+            'post',
+            "/assinaturas/{$uuid}/adicionais/{$addonCode}/cancelar",
+            $quantity !== null ? ['quantity' => $quantity] : [],
+        );
+    }
+
+    /**
+     * Desfaz o cancelamento agendado de um adicional recorrente (v0.14).
+     *
+     * @return array {adicional: array, cotas: array}
+     */
+    public function keepSubscriptionAddon(string $uuid, string $addonCode): array
+    {
+        return $this->callAdicional('post', "/assinaturas/{$uuid}/adicionais/{$addonCode}/manter");
     }
 
     /**
@@ -376,6 +506,84 @@ class FullFlowClient
         }
 
         return $this->call('post', '/addons/comprar', $data);
+    }
+
+    /**
+     * Preço de venda de um item de pacote de preço variável (v0.14, #4184),
+     * sem criar compra. O SaaS informa o custo do item (ex.: a narração de um
+     * livro); o FullFlow aplica a margem e o preço mínimo e devolve o valor a
+     * mostrar ao assinante. A margem não vem na resposta.
+     *
+     * @return array {addon_code, referencia_item, custo, valor, preco_minimo_aplicado}
+     */
+    public function quoteAddonItem(string $subscriptionCode, string $addonCode, float $custo, ?string $referenciaItem = null): array
+    {
+        $data = [
+            'subscription_code' => $subscriptionCode,
+            'addon_code' => $addonCode,
+            'custo' => $custo,
+        ];
+        if ($referenciaItem !== null) {
+            $data['referencia_item'] = $referenciaItem;
+        }
+
+        return $this->call('post', '/addons/cotar', $data);
+    }
+
+    /**
+     * Compra um item de pacote de preço variável (v0.14, #4184). O FullFlow
+     * recalcula o preço a partir do custo e cobra o que ele calculou. Um novo
+     * pedido do mesmo `$referenciaItem` desfaz o anterior ainda sem pagamento.
+     * A confirmação chega pelo webhook `addon.confirmado`, que traz
+     * `referencia_item`: é por ela que o SaaS sabe qual item liberar.
+     *
+     * @param float|null $valorEsperado o `valor` que quoteAddonItem devolveu e o
+     *        assinante confirmou. Se o valor atual for maior, lança
+     *        SubscriptionAddonException `valor_mudou`, com `detalhes['cotacao']`.
+     * @return array {purchase_id, addon_code, total_amount, referencia_item, status, payment_method, pix?, checkout?}
+     *
+     * @throws SubscriptionAddonException `valor_mudou`, `pagamento_em_andamento` ou
+     *         `item_ja_comprado` (traz `detalhes['purchase_id']`; repita com `$novaCompra`)
+     */
+    public function purchaseAddonItem(
+        string $subscriptionCode,
+        string $addonCode,
+        float $custo,
+        string $referenciaItem,
+        string $paymentMethod = 'pix',
+        ?float $valorEsperado = null,
+        ?string $urlRetorno = null,
+        ?bool $guardarCartao = null,
+        ?array $consentimento = null,
+        bool $novaCompra = false,
+    ): array {
+        $data = [
+            'subscription_code' => $subscriptionCode,
+            'addon_code' => $addonCode,
+            'quantity' => 1,
+            'custo' => $custo,
+            'referencia_item' => $referenciaItem,
+            'payment_method' => $paymentMethod,
+        ];
+        if ($valorEsperado !== null) {
+            $data['valor_esperado'] = $valorEsperado;
+        }
+        if ($urlRetorno !== null) {
+            $data['url_retorno'] = $urlRetorno;
+        }
+        if ($guardarCartao !== null) {
+            $data['guardar_cartao'] = $guardarCartao;
+        }
+        if ($consentimento !== null) {
+            $data['consentimento'] = $consentimento;
+        }
+        // Item já pago só se compra de novo com confirmação do assinante;
+        // sem isso o FullFlow lança `item_ja_comprado`.
+        if ($novaCompra) {
+            $data['nova_compra'] = true;
+        }
+
+        return $this->callAdicional('post', '/addons/comprar', $data);
     }
 
     /**
@@ -559,6 +767,31 @@ class FullFlowClient
     protected function call(string $method, string $path, array $data = []): array
     {
         $response = $this->http()->{$method}($path, $data);
+        return $this->handle($response);
+    }
+
+    /**
+     * Chamada dos endpoints de adicional recorrente: os códigos de recusa
+     * próprios viram SubscriptionAddonException. Fica restrito a esses
+     * endpoints para não mudar a exceção que os outros já lançam.
+     */
+    protected function callAdicional(string $method, string $path, array $data = []): array
+    {
+        $response = $this->http()->{$method}($path, $data);
+
+        if (! $response->successful()) {
+            $body = $response->json() ?: [];
+            $codigo = $body['codigo'] ?? null;
+
+            if (in_array($codigo, self::SUBSCRIPTION_ADDON_CODES, true)) {
+                throw new SubscriptionAddonException(
+                    $body['mensagem'] ?? $body['message'] ?? $response->body(),
+                    $codigo,
+                    array_diff_key($body, ['codigo' => true, 'mensagem' => true]),
+                );
+            }
+        }
+
         return $this->handle($response);
     }
 

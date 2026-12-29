@@ -9,6 +9,11 @@ use Illuminate\Support\Facades\Log;
 use Kicol\FullFlow\Events\AbstractWebhookEvent;
 use Kicol\FullFlow\Events\AddonConfirmed;
 use Kicol\FullFlow\Events\AddonRefunded;
+use Kicol\FullFlow\Events\SubscriptionAddonCancellationScheduled;
+use Kicol\FullFlow\Events\SubscriptionAddonCancellationUndone;
+use Kicol\FullFlow\Events\SubscriptionAddonContracted;
+use Kicol\FullFlow\Events\SubscriptionAddonEnded;
+use Kicol\FullFlow\Events\SubscriptionAddonUpdated;
 use Kicol\FullFlow\Events\SubscriptionActivated;
 use Kicol\FullFlow\Events\SubscriptionCancellationScheduled;
 use Kicol\FullFlow\Events\SubscriptionEnded;
@@ -53,6 +58,11 @@ class FullFlowWebhookController extends Controller
         'assinatura.trial_estendido' => SubscriptionTrialExtended::class,
         'addon.confirmado' => AddonConfirmed::class,
         'addon.estornado' => AddonRefunded::class,
+        'adicional.contratado' => SubscriptionAddonContracted::class,
+        'adicional.cancelamento_agendado' => SubscriptionAddonCancellationScheduled::class,
+        'adicional.cancelamento_desfeito' => SubscriptionAddonCancellationUndone::class,
+        'adicional.atualizado' => SubscriptionAddonUpdated::class,
+        'adicional.encerrado' => SubscriptionAddonEnded::class,
         'whatsapp.confirmacao_recebida' => WhatsappConfirmationReceived::class,
     ];
 
