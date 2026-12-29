@@ -1,5 +1,15 @@
 # Changelog — kicol/fullflow-client
 
+## v0.14.1 — 2026-12-29
+
+- `purchaseAddon`: a recusa da trava de pedido simultâneo do FullFlow (409
+  `pagamento_em_andamento`, #4184) passa a vir como `SubscriptionAddonException`
+  com esse código, em vez da `FullFlowException` genérica. Um segundo pedido do
+  mesmo pacote enviado enquanto o primeiro ainda é processado não cria compra:
+  o SaaS deve pedir que o assinante aguarde, sem tratar como erro. A exceção
+  estende `FullFlowException`, então quem já captura a genérica não muda nada.
+  Os demais códigos da compra avulsa continuam como antes.
+
 ## v0.14.0 — 2026-12-29
 
 ### Pacote avulso de preço variável (#4184)
