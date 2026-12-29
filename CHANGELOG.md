@@ -1,5 +1,22 @@
 # Changelog — kicol/fullflow-client
 
+## v0.14.2 — 2026-12-29
+
+Correção de segurança (#4195). Os métodos que montam o endereço da chamada com
+um valor recebido de fora (identificador da assinatura, do cartão, da compra,
+da verificação de WhatsApp, código do adicional e documento do cliente)
+colocavam o valor cru no caminho. Com `..`, o cliente HTTP colapsava o segmento
+e a chamada ia para outro endereço: `.../adicionais/../cancelar` virava
+`.../cancelar`, o cancelamento da assinatura.
+
+- Todo segmento variável passa a sair codificado (`rawurlencode`).
+- `.` e `..` são recusados antes de qualquer chamada, com
+  `InvalidPayloadException` ("Identificador inválido no endereço da chamada.").
+- Identificadores comuns (UUID, código de pacote, número de cartão) não mudam.
+
+Atualizar em todos os SaaS. A rota do SaaS que recebe o identificador do
+navegador deve continuar restringindo o formato; a biblioteca é a segunda barreira.
+
 ## v0.14.1 — 2026-12-29
 
 - `purchaseAddon`: a recusa da trava de pedido simultâneo do FullFlow (409

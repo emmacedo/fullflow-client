@@ -94,7 +94,7 @@ class FullFlowClient
 
     public function getSubscription(string $uuid): array
     {
-        return $this->call('get', "/assinaturas/{$uuid}");
+        return $this->call('get', "/assinaturas/{$this->seg($uuid)}");
     }
 
     /**
@@ -121,14 +121,14 @@ class FullFlowClient
 
     public function cancelSubscription(string $uuid, ?string $motivo = null): array
     {
-        return $this->call('post', "/assinaturas/{$uuid}/cancelar", array_filter([
+        return $this->call('post', "/assinaturas/{$this->seg($uuid)}/cancelar", array_filter([
             'motivo' => $motivo,
         ]));
     }
 
     public function reactivateSubscription(string $uuid, ?string $motivo = null): array
     {
-        return $this->call('post', "/assinaturas/{$uuid}/reativar", array_filter([
+        return $this->call('post', "/assinaturas/{$this->seg($uuid)}/reativar", array_filter([
             'motivo' => $motivo,
         ]));
     }
@@ -161,7 +161,7 @@ class FullFlowClient
         ?bool $comTrial = null,
         ?string $motivo = null,
     ): array {
-        $response = $this->http()->post("/assinaturas/{$uuid}/recontratar", array_filter([
+        $response = $this->http()->post("/assinaturas/{$this->seg($uuid)}/recontratar", array_filter([
             'plan_code' => $planCode,
             'dia_vencimento' => $diaVencimento,
             'com_trial' => $comTrial,
@@ -189,7 +189,7 @@ class FullFlowClient
      */
     public function upgradeSubscription(string $uuid, string $planCode, ?string $motivo = null): array
     {
-        return $this->call('post', "/assinaturas/{$uuid}/upgrade", array_filter([
+        return $this->call('post', "/assinaturas/{$this->seg($uuid)}/upgrade", array_filter([
             'plan_code' => $planCode,
             'motivo' => $motivo,
         ]));
@@ -200,7 +200,7 @@ class FullFlowClient
      */
     public function downgradeSubscription(string $uuid, string $planCode, ?string $motivo = null): array
     {
-        return $this->call('post', "/assinaturas/{$uuid}/downgrade", array_filter([
+        return $this->call('post', "/assinaturas/{$this->seg($uuid)}/downgrade", array_filter([
             'plan_code' => $planCode,
             'motivo' => $motivo,
         ]));
@@ -212,7 +212,7 @@ class FullFlowClient
      */
     public function setPlatform(string $uuid, ?string $plataforma): array
     {
-        return $this->call('post', "/assinaturas/{$uuid}/plataforma", ['plataforma' => $plataforma]);
+        return $this->call('post', "/assinaturas/{$this->seg($uuid)}/plataforma", ['plataforma' => $plataforma]);
     }
 
     // ------------------------------------------------------------------
@@ -236,7 +236,7 @@ class FullFlowClient
      */
     public function openCardCheckout(string $uuid, array $consentimento, ?string $urlRetorno = null): array
     {
-        return $this->call('post', "/assinaturas/{$uuid}/checkout-cartao", array_filter([
+        return $this->call('post', "/assinaturas/{$this->seg($uuid)}/checkout-cartao", array_filter([
             'consentimento' => $consentimento,
             'url_retorno' => $urlRetorno,
         ], fn ($v) => $v !== null));
@@ -249,7 +249,7 @@ class FullFlowClient
      */
     public function listCards(string $uuid): array
     {
-        return $this->call('get', "/assinaturas/{$uuid}/cartoes");
+        return $this->call('get', "/assinaturas/{$this->seg($uuid)}/cartoes");
     }
 
     /**
@@ -262,7 +262,7 @@ class FullFlowClient
      */
     public function openCardSetup(string $uuid, array $consentimento, ?string $urlRetorno = null): array
     {
-        return $this->call('post', "/assinaturas/{$uuid}/cartoes", array_filter([
+        return $this->call('post', "/assinaturas/{$this->seg($uuid)}/cartoes", array_filter([
             'consentimento' => $consentimento,
             'url_retorno' => $urlRetorno,
         ], fn ($v) => $v !== null));
@@ -271,7 +271,7 @@ class FullFlowClient
     /** Torna o cartão o padrão das próximas cobranças. @return array {cartao} */
     public function setDefaultCard(string $uuid, string|int $cardId): array
     {
-        return $this->call('post', "/assinaturas/{$uuid}/cartoes/{$cardId}/padrao");
+        return $this->call('post', "/assinaturas/{$this->seg($uuid)}/cartoes/{$this->seg($cardId)}/padrao");
     }
 
     /**
@@ -285,7 +285,7 @@ class FullFlowClient
      */
     public function removeCard(string $uuid, string|int $cardId, bool $confirm = false): array
     {
-        return $this->call('delete', "/assinaturas/{$uuid}/cartoes/{$cardId}", $confirm ? ['confirmar' => true] : []);
+        return $this->call('delete', "/assinaturas/{$this->seg($uuid)}/cartoes/{$this->seg($cardId)}", $confirm ? ['confirmar' => true] : []);
     }
 
     /**
@@ -295,7 +295,7 @@ class FullFlowClient
      */
     public function listCharges(string $uuid, string $status = 'em_aberto'): array
     {
-        return $this->call('get', "/assinaturas/{$uuid}/cobrancas", ['status' => $status]);
+        return $this->call('get', "/assinaturas/{$this->seg($uuid)}/cobrancas", ['status' => $status]);
     }
 
     /**
@@ -304,7 +304,7 @@ class FullFlowClient
     public function listClientCharges(string $documento, string $status = 'em_aberto'): array
     {
         $documento = preg_replace('/\D/', '', $documento);
-        return $this->call('get', "/clientes/{$documento}/cobrancas", ['status' => $status]);
+        return $this->call('get', "/clientes/{$this->seg($documento)}/cobrancas", ['status' => $status]);
     }
 
     /**
@@ -313,7 +313,7 @@ class FullFlowClient
     public function listClientSubscriptions(string $documento): array
     {
         $documento = preg_replace('/\D/', '', $documento);
-        return $this->call('get', "/clientes/{$documento}/assinaturas");
+        return $this->call('get', "/clientes/{$this->seg($documento)}/assinaturas");
     }
 
     /**
@@ -378,7 +378,7 @@ class FullFlowClient
      */
     public function listSubscriptionAddons(string $uuid): array
     {
-        return $this->callAdicional('get', "/assinaturas/{$uuid}/adicionais");
+        return $this->callAdicional('get', "/assinaturas/{$this->seg($uuid)}/adicionais");
     }
 
     /**
@@ -416,7 +416,7 @@ class FullFlowClient
             $data['valor_esperado'] = $valorEsperado;
         }
 
-        return $this->callAdicional('post', "/assinaturas/{$uuid}/adicionais", $data);
+        return $this->callAdicional('post', "/assinaturas/{$this->seg($uuid)}/adicionais", $data);
     }
 
     /**
@@ -429,7 +429,7 @@ class FullFlowClient
      */
     public function quoteSubscriptionAddon(string $uuid, string $addonCode, int $quantity = 1): array
     {
-        return $this->callAdicional('post', "/assinaturas/{$uuid}/adicionais", [
+        return $this->callAdicional('post', "/assinaturas/{$this->seg($uuid)}/adicionais", [
             'addon_code' => $addonCode,
             'quantity' => $quantity,
             'simular' => true,
@@ -448,7 +448,7 @@ class FullFlowClient
     {
         return $this->callAdicional(
             'post',
-            "/assinaturas/{$uuid}/adicionais/{$addonCode}/cancelar",
+            "/assinaturas/{$this->seg($uuid)}/adicionais/{$this->seg($addonCode)}/cancelar",
             $quantity !== null ? ['quantity' => $quantity] : [],
         );
     }
@@ -460,7 +460,7 @@ class FullFlowClient
      */
     public function keepSubscriptionAddon(string $uuid, string $addonCode): array
     {
-        return $this->callAdicional('post', "/assinaturas/{$uuid}/adicionais/{$addonCode}/manter");
+        return $this->callAdicional('post', "/assinaturas/{$this->seg($uuid)}/adicionais/{$this->seg($addonCode)}/manter");
     }
 
     /**
@@ -616,7 +616,7 @@ class FullFlowClient
      */
     public function getAddonPurchase(string $purchaseId): array
     {
-        return $this->call('get', "/addons/compra/{$purchaseId}");
+        return $this->call('get', "/addons/compra/{$this->seg($purchaseId)}");
     }
 
     /**
@@ -778,7 +778,25 @@ class FullFlowClient
      */
     public function confirmWhatsappVerification(string $id, string $codigo): array
     {
-        return $this->call('post', "/verificacoes-whatsapp/{$id}/confirmar", ['codigo' => $codigo]);
+        return $this->call('post', "/verificacoes-whatsapp/{$this->seg($id)}/confirmar", ['codigo' => $codigo]);
+    }
+
+    /**
+     * Segmento variável do endereço (v0.14.2, #4195). O valor costuma chegar do
+     * navegador do assinante: cru no caminho, um ".." era colapsado pelo cliente
+     * HTTP e a chamada ia para outro endereço (".../adicionais/../cancelar"
+     * virava ".../cancelar"). Tudo sai codificado; "." e ".." são recusados
+     * antes de qualquer chamada.
+     */
+    protected function seg(string|int $valor): string
+    {
+        $valor = (string) $valor;
+
+        if ($valor === '.' || $valor === '..') {
+            throw new InvalidPayloadException('Identificador inválido no endereço da chamada.', []);
+        }
+
+        return rawurlencode($valor);
     }
 
     protected function http(): PendingRequest
