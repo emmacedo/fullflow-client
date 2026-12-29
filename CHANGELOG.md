@@ -1,6 +1,6 @@
 # Changelog — kicol/fullflow-client
 
-## v0.14.0 — não publicada
+## v0.14.0 — 2026-12-29
 
 ### Pacote avulso de preço variável (#4184)
 
